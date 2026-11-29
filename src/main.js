@@ -1,3 +1,6 @@
+const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+const href = (path) => `${base}${path.startsWith("/") ? path : `/${path}`}`;
+
 const catalogNode = document.getElementById("catalog");
 const catalog = catalogNode ? JSON.parse(catalogNode.textContent) : { units: [], parts: [], stalls: {} };
 const units = catalog.units || [];
@@ -255,7 +258,7 @@ function renderComparePage() {
     const ids = readCompare();
     const chosen = ids.map(byId).filter(Boolean);
     if (chosen.length < 2) {
-      root.innerHTML = `<p>Add at least two machines from the <a href="/inventory/">price sheet</a>. The bench holds three.</p>`;
+      root.innerHTML = `<p>Add at least two machines from the <a href="${href("/inventory/")}">price sheet</a>. The bench holds three.</p>`;
       return;
     }
     const specKeys = [...new Set(chosen.flatMap((unit) => Object.keys(unit.specs)))];
@@ -271,7 +274,7 @@ function renderComparePage() {
     const head = chosen
       .map(
         (unit) =>
-          `<th scope="col"><a href="/equipment/${unit.slug}/">${unit.year} ${unit.make} ${unit.model}</a><br><span class="stock">${unit.id}</span></th>`,
+          `<th scope="col"><a href="${href(`/equipment/${unit.slug}/`)}">${unit.year} ${unit.make} ${unit.model}</a><br><span class="stock">${unit.id}</span></th>`,
       )
       .join("");
     const body = rows
@@ -281,7 +284,7 @@ function renderComparePage() {
         return `<tr><th scope="row">${label}</th>${cells}</tr>`;
       })
       .join("");
-    root.innerHTML = `<div class="compare-scroll"><table class="compare-table"><thead><tr><th scope="col">Listed spec</th>${head}</tr></thead><tbody>${body}</tbody></table></div><p class="deck">Highlighted cells differ. <a href="/quote/?unit=${chosen[0].id}">Request a quote</a> on the first machine, or open a stock number.</p>`;
+    root.innerHTML = `<div class="compare-scroll"><table class="compare-table"><thead><tr><th scope="col">Listed spec</th>${head}</tr></thead><tbody>${body}</tbody></table></div><p class="deck">Highlighted cells differ. <a href="${href(`/quote/?unit=${chosen[0].id}`)}">Request a quote</a> on the first machine, or open a stock number.</p>`;
   };
   draw();
   window.addEventListener("storage", draw);
@@ -410,10 +413,10 @@ function initFinder() {
             ({ unit, reasons }) => `
             <li>
               <div>
-                <a class="machine-name" href="/equipment/${unit.slug}/">${unit.year} ${unit.make} ${unit.model}</a>
+                <a class="machine-name" href="${href(`/equipment/${unit.slug}/`)}">${unit.year} ${unit.make} ${unit.model}</a>
                 <span class="machine-meta">${unit.id} · stall ${unit.bay}</span>
                 <p class="result-why">${reasons.join(", ")}.</p>
-                <a class="btn btn-rust" href="/quote/?unit=${unit.id}">Request a quote</a>
+                <a class="btn btn-rust" href="${href(`/quote/?unit=${unit.id}`)}">Request a quote</a>
               </div>
               <strong class="price">${money(unit.price)}</strong>
             </li>`,
@@ -463,7 +466,7 @@ function initLot() {
           ${parked
             .map(
               (unit) =>
-                `<li><a href="/equipment/${unit.slug}/">${unit.year} ${unit.make} ${unit.model}</a><strong>${money(unit.price)}</strong></li>`,
+                `<li><a href="${href(`/equipment/${unit.slug}/`)}">${unit.year} ${unit.make} ${unit.model}</a><strong>${money(unit.price)}</strong></li>`,
             )
             .join("")}
         </ul>`;

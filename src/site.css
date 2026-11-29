@@ -1,10 +1,10 @@
-@import "@fontsource/syne/700.css";
-@import "@fontsource/syne/800.css";
-@import "@fontsource/literata/400.css";
-@import "@fontsource/literata/600.css";
-@import "@fontsource/literata/400-italic.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/syne/latin-700.css";
+@import "@fontsource/syne/latin-800.css";
+@import "@fontsource/literata/latin-400.css";
+@import "@fontsource/literata/latin-600.css";
+@import "@fontsource/literata/latin-400-italic.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
 
 :root {
   --paper: #efe6d4;

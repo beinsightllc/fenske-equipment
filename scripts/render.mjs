@@ -5,6 +5,9 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const catalog = JSON.parse(readFileSync(join(root, "catalog.json"), "utf8"));
 const { site, staff, categories, units, parts, faqs, stalls } = catalog;
+const basePath = "/fenske-equipment";
+site.domain = "https://beinsightllc.github.io/fenske-equipment";
+const href = (path) => `${basePath}${path.startsWith("/") ? path : `/${path}`}`;
 
 const money = (n) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -99,6 +102,10 @@ function crumbLd(items) {
   };
 }
 
+function withBase(html) {
+  return html.replace(/href="\/(?!fenske-equipment\/|src\/)/g, `href="${basePath}/`);
+}
+
 function shell({ title, description, path, image = "/og.svg", json = [], body, current = "" }) {
   const nav = [
     ["/inventory/", "Price sheet"],
@@ -113,7 +120,7 @@ function shell({ title, description, path, image = "/og.svg", json = [], body, c
   const categoryLinks = categories
     .map((category) => `<li><a href="/category/${category.id}/">${esc(category.name)}</a></li>`)
     .join("");
-  return `<!DOCTYPE html>
+  return withBase(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -147,7 +154,7 @@ function shell({ title, description, path, image = "/og.svg", json = [], body, c
   <div class="topline">
     <p>${esc(site.street)}, ${esc(site.city)}, ${esc(site.region)} ${esc(site.postal)}</p>
     <p>Mon–Fri 7–5 · Sat 8–12 · Pacific</p>
-    <a href="tel:+${site.phoneHref}">${esc(site.phone)}</a>
+    <a href="tel:${site.phoneHref}">${esc(site.phone)}</a>
   </div>
   <header class="mast">
     <a class="brand" href="/">${logo}<span><span class="brand-name">Fenske</span><span class="brand-meta">Equipment · Coeur d'Alene</span></span></a>
@@ -169,7 +176,7 @@ function shell({ title, description, path, image = "/og.svg", json = [], body, c
           ${esc(site.street)}<br>
           ${esc(site.city)}, ${esc(site.region)} ${esc(site.postal)}
         </address>
-        <p><a href="tel:+${site.phoneHref}">${esc(site.phone)}</a><br><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
+        <p><a href="tel:${site.phoneHref}">${esc(site.phone)}</a><br><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
         <p class="fine">Hours are Pacific time. Sunday the gate is locked. Asking prices do not include Idaho sales tax or delivery.</p>
       </div>
       <div>
@@ -209,7 +216,7 @@ function shell({ title, description, path, image = "/og.svg", json = [], body, c
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>
-`;
+`);
 }
 
 function filters({ category = false, rentLock = false }) {
@@ -299,7 +306,7 @@ function quoteFields({ unitId = "", intent = "buy", compact = false }) {
   </form>
   <div class="success" data-quote-success hidden>
     <h2 tabindex="-1">Quote <span data-ref></span> is on the counter sheet.</h2>
-    <p>Owen Briggs will price delivery and tax from this request. If the job starts sooner, call <a href="tel:+${site.phoneHref}">${esc(site.phone)}</a> and read him the reference.</p>
+    <p>Owen Briggs will price delivery and tax from this request. If the job starts sooner, call <a href="tel:${site.phoneHref}">${esc(site.phone)}</a> and read him the reference.</p>
     <dl data-quote-summary></dl>
     <button class="btn btn-signal" type="button" data-quote-reset>Start another request</button>
   </div>`;
@@ -653,7 +660,7 @@ function contactPage() {
     current: "/contact/",
     h1: "Visit the yard",
     deck: "From Interstate 90, take Huetter Road north. The gate faces the road, on the Coeur d'Alene side of the Post Falls line. Call before you arrive with a trailer.",
-    inner: `<p class="mono">${esc(site.street)}<br>${esc(site.city)}, ${esc(site.region)} ${esc(site.postal)}<br><a href="tel:+${site.phoneHref}">${esc(site.phone)}</a><br><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
+    inner: `<p class="mono">${esc(site.street)}<br>${esc(site.city)}, ${esc(site.region)} ${esc(site.postal)}<br><a href="tel:${site.phoneHref}">${esc(site.phone)}</a><br><a href="mailto:${esc(site.email)}">${esc(site.email)}</a></p>
       <p>Monday through Friday, 7:00 a.m. to 5:00 p.m. Pacific. Saturday, 8:00 a.m. to noon. Sunday the gate is locked.</p>
       <div class="panel">${quoteFields({ intent: "visit" })}</div>`,
   });

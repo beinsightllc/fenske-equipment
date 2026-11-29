@@ -18,6 +18,7 @@ function htmlEntries(dir, entries = {}) {
 }
 
 export default defineConfig({
+  base: "/fenske-equipment/",
   appType: "mpa",
   server: {
     host: "0.0.0.0",
