@@ -47,8 +47,8 @@ function photoFigure(unit, { eager = false } = {}) {
 }
 
 function modelStage(unit) {
-  if (!unit.model) return "";
-  const src = `${basePath}/models/${unit.model}`;
+  if (!unit.mesh) return "";
+  const src = `${basePath}/models/${unit.mesh}`;
   const label = `${unit.year} ${unit.make} ${unit.model}`;
   return `<div class="model-stage">
     <model-viewer src="${src}" alt="Orbitable model of ${esc(label)}" camera-controls touch-action="pan-y" auto-rotate shadow-intensity="0.75" exposure="1.05" interaction-prompt="auto"></model-viewer>
