@@ -28,22 +28,45 @@ const rentReady = units.filter((unit) => unit.week != null).length;
 
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Fenske Equipment"><rect x="3" y="3" width="66" height="66" fill="none" stroke="currentColor" stroke-width="4"/><path d="M20 18 H46 M24 18 V54 M24 34 H42" fill="none" stroke="currentColor" stroke-width="6"/><path d="M46 18 L58 34" fill="none" stroke="#d6e04a" stroke-width="6"/></svg>`;
 
-function art(category) {
-  const open = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 200" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="square" aria-hidden="true">`;
-  const ground = `<path d="M12 176 H348" stroke="#d6e04a" stroke-width="4"/>`;
-  const drawings = {
-    excavators: `<rect x="36" y="148" width="92" height="22"/><path d="M48 148 v-28 h58 l16 28"/><path d="M108 112 h54 l62-46"/><path d="M220 70 l46 18 -8 42" stroke="#d6e04a"/><path d="M258 130 h28 l-8 22 h-32 z" stroke="#d6e04a"/>`,
-    backhoes: `<path d="M70 150 h130 v20 H70z"/><circle cx="108" cy="170" r="16"/><circle cx="176" cy="170" r="16"/><path d="M78 150 V118 h70 l22 32"/><path d="M196 132 l48 8 18 28" stroke="#d6e04a"/><path d="M40 126 h34 l-16 24 H28z"/>`,
-    "track-loaders": `<path d="M40 168 h120 v-18 H40z"/><path d="M52 150 V112 h86 l24 38"/><path d="M150 118 l78-8 28 42 H168z" stroke="#d6e04a"/><path d="M58 168 v8 M92 168 v8 M132 168 v8"/>`,
-    "skid-steers": `<circle cx="86" cy="164" r="18"/><circle cx="168" cy="164" r="18"/><path d="M70 146 V112 h78 l18 34"/><path d="M156 120 l70 6 22 28 h-78z" stroke="#d6e04a"/>`,
-    "wheel-loaders": `<circle cx="92" cy="162" r="22"/><circle cx="214" cy="162" r="22"/><path d="M78 140 h80 l28-24 h36 v36"/><path d="M214 116 l62 8 24 30 h-70z" stroke="#d6e04a"/>`,
-    telehandlers: `<circle cx="96" cy="166" r="16"/><circle cx="168" cy="166" r="16"/><path d="M70 150 h120 v-26 H96z"/><path d="M150 124 l130-70" stroke="#d6e04a"/><path d="M276 50 v34 M276 78 h28"/>`,
-    compaction: `<circle cx="110" cy="150" r="28"/><circle cx="210" cy="150" r="28"/><path d="M110 122 h100"/><path d="M150 122 V86 h28" stroke="#d6e04a"/><path d="M138 86 h52"/>`,
-    lifts: `<path d="M70 170 h150"/><path d="M100 170 l40-28 40 28 40-28 40 28"/><path d="M150 114 h70 v-16 h-70z" stroke="#d6e04a"/><path d="M160 98 V78 h50"/>`,
-    trailers: `<path d="M40 150 h250 v-28 H70z"/><circle cx="120" cy="162" r="16"/><circle cx="230" cy="162" r="16"/><path d="M40 136 H16" stroke="#d6e04a"/><path d="M250 122 v-20 h18"/>`,
-    attachments: `<path d="M70 80 h70 l40 70 H80z" stroke="#d6e04a"/><path d="M80 150 h110"/><path d="M96 150 v16 M128 150 v16 M164 150 v16"/><path d="M40 70 h40 v20 H40z"/>`,
-  };
-  return `${open}${ground}${drawings[category] || drawings.excavators}</svg>`;
+const photos = {
+  "FE-1842": ["excavator-compact.jpg", "Pexels"],
+  "FE-1904": ["excavator-jcb.jpg", "Wikimedia Commons, CC BY 3.0"],
+  "FE-2031": ["excavator-jcb.jpg", "Wikimedia Commons, CC BY 3.0"],
+  "FE-1766": ["excavator-compact.jpg", "Pexels"],
+  "FE-2210": ["excavator-mini.jpg", "Pexels"],
+  "FE-1544": ["backhoe.jpg", "Pexels"],
+  "FE-2302": ["track-loader.jpg", "Pexels"],
+  "FE-2388": ["track-loader.jpg", "Pexels"],
+  "FE-1688": ["track-loader.jpg", "Pexels"],
+  "FE-2441": ["skid-steer.jpg", "Pexels"],
+  "FE-3012": ["wheel-loader.jpg", "Pexels"],
+  "FE-2506": ["telehandler.jpg", "Pexels"],
+  "FE-2580": ["telehandler-jcb.jpg", "Wikimedia Commons, CC BY-SA 4.0"],
+  "FE-2611": ["roller.jpg", "Pexels"],
+  "FE-2688": ["plate.jpg", "Wikimedia Commons, CC BY-SA 4.0"],
+  "FE-2704": ["scissor.jpg", "Pexels"],
+  "FE-2744": ["aerial.jpg", "Pexels"],
+  "FE-2801": ["trailer-deck.jpg", "Wikimedia Commons"],
+  "FE-2866": ["bucket-2.jpg", "Wikimedia Commons, CC BY 4.0"],
+  "FE-2910": ["bucket.jpg", "Wikimedia Commons, CC BY 4.0"],
+};
+
+function photoFile(unit) {
+  return photos[unit.id][0];
+}
+
+function photoSrc(file) {
+  return `${basePath}/machines/${file}`;
+}
+
+function photoImg(unit, { eager = false, cls = "machine-photo", alt } = {}) {
+  const file = photoFile(unit);
+  const label = alt || `${unit.year} ${unit.make} ${unit.model}`;
+  return `<img class="${cls}" src="${photoSrc(file)}" alt="${esc(label)}" width="1600" height="1066"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async">`;
+}
+
+function photoFigure(unit, { eager = false } = {}) {
+  return `<figure class="art-panel">${photoImg(unit, { eager, alt: `${unit.year} ${unit.make} ${unit.model}` })}<figcaption class="photo-credit">${esc(photos[unit.id][1])}</figcaption></figure>`;
 }
 
 function write(file, html) {
@@ -248,6 +271,7 @@ function filters({ category = false, rentLock = false }) {
 function row(unit) {
   const text = `${unit.id} ${unit.year} ${unit.make} ${unit.model} ${unit.category} ${unit.highlights.join(" ")} ${unit.blurb}`.toLowerCase();
   return `<article class="ledger-row" data-unit="${unit.id}" data-category="${unit.category}" data-condition="${unit.condition}" data-price="${unit.price}" data-hours="${unit.hours ?? ""}" data-year="${unit.year}" data-week="${unit.week ?? ""}" data-text="${esc(text)}">
+    <div class="cell-photo">${photoImg(unit, { cls: "thumb", alt: "" })}</div>
     <div class="cell-stock"><span class="k">Stock</span><span class="stock">${unit.id}</span></div>
     <div class="cell-machine"><span class="k">Machine</span><a class="machine-name" href="/equipment/${unit.slug}/">${esc(unitName(unit))}</a><span class="machine-meta">${esc(catById[unit.category].name)} · stall ${esc(unit.bay)}</span></div>
     <div><span class="k">Condition</span><span class="cond cond-${unit.condition}">${unit.condition === "new" ? "New" : "Used"}</span></div>
@@ -267,7 +291,7 @@ function ledger(list, { lockCategory = "", lockRent = false, sync = false, statu
   <div class="sheet-bar"><p class="sheet-count" data-sheet-count role="status">${esc(status)}</p></div>
   <div class="empty-note" data-sheet-empty><p>Nothing on the sheet matches. Clear the filters or call the yard.</p></div>
   <div class="ledger" data-ledger ${lockCategory ? `data-lock-category="${lockCategory}"` : ""} ${lockRent ? `data-lock-rent="true"` : ""} ${sync ? `data-sync-url="true"` : ""}>
-    <div class="ledger-head" aria-hidden="true"><span>Stock</span><span>Machine</span><span>Condition</span><span>Hours</span><span>Asking</span><span>Week</span><span></span></div>
+    <div class="ledger-head" aria-hidden="true"><span></span><span>Stock</span><span>Machine</span><span>Condition</span><span>Hours</span><span>Asking</span><span>Week</span><span></span></div>
     ${list.map(row).join("")}
   </div>`;
 }
@@ -351,7 +375,7 @@ function homePage() {
       </div>
       <aside class="feature">
         <p class="feature-kicker mono"><span>Front row</span><span>Stall ${esc(featured.bay)}</span></p>
-        <div class="feature-art">${art(featured.category)}</div>
+        <div class="feature-art">${photoImg(featured, { eager: true })}</div>
         <h2>${esc(unitName(featured))}</h2>
         <p class="sub">${esc(featured.highlights.join(" · "))}</p>
         <p class="feature-price">${money(featured.price)}</p>
@@ -447,7 +471,7 @@ function categoryPage(category) {
   const from = Math.min(...list.map((unit) => unit.price));
   const body = `<div class="wrap-wide page-intro">
       <p class="crumb"><a href="/">Home</a> / <a href="/inventory/">Price sheet</a> / ${esc(category.name)}</p>
-      <div class="art-panel">${art(category.id)}</div>
+      ${photoFigure(list[0])}
       <h1>${esc(category.name)}</h1>
       <p class="deck">${esc(category.lede)} ${list.length} on the yard, from ${money(from)}.</p>
       <p><a href="/inventory/">See the full sheet</a></p>
@@ -479,7 +503,7 @@ function equipmentPage(unit) {
       <p class="crumb"><a href="/">Home</a> / <a href="/category/${category.id}/">${esc(category.name)}</a> / ${esc(unit.id)}</p>
       <div class="detail">
         <article>
-          <div class="art-panel">${art(unit.category)}</div>
+          ${photoFigure(unit, { eager: true })}
           <p class="eyebrow">${esc(unit.id)} · stall ${esc(unit.bay)} · arrived ${esc(unit.arrived)}</p>
           <h1>${esc(unitName(unit))}</h1>
           <p class="feature-price" style="color:#9c3416">${money(unit.price)}</p>
