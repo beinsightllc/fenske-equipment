@@ -552,6 +552,14 @@ p { margin: 0 0 0.8em; }
   object-position: center 40%;
 }
 
+model-viewer {
+  width: 100%;
+  height: min(480px, 72vw);
+  background: radial-gradient(circle at 50% 35%, #3d4a46, #1e2a28 72%);
+}
+
+.model-stage { margin: 0 0 16px; }
+
 .photo-credit {
   margin: 0;
   padding: 6px 10px 8px;
