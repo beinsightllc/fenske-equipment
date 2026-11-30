@@ -17,6 +17,7 @@ jobs:
         with:
           node-version: 22
       - run: bash scripts/fetch-photos.sh
+      - run: node scripts/build-models.mjs
       - run: touch public/.nojekyll
       - run: npm ci --omit=dev
       - run: npm run build

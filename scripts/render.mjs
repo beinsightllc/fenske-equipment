@@ -28,31 +28,8 @@ const rentReady = units.filter((unit) => unit.week != null).length;
 
 const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Fenske Equipment"><rect x="3" y="3" width="66" height="66" fill="none" stroke="currentColor" stroke-width="4"/><path d="M20 18 H46 M24 18 V54 M24 34 H42" fill="none" stroke="currentColor" stroke-width="6"/><path d="M46 18 L58 34" fill="none" stroke="#d6e04a" stroke-width="6"/></svg>`;
 
-const photos = {
-  "FE-1842": ["excavator-compact.jpg", "Pexels"],
-  "FE-1904": ["excavator-jcb.jpg", "Wikimedia Commons, CC BY 3.0"],
-  "FE-2031": ["excavator-jcb.jpg", "Wikimedia Commons, CC BY 3.0"],
-  "FE-1766": ["excavator-compact.jpg", "Pexels"],
-  "FE-2210": ["excavator-mini.jpg", "Pexels"],
-  "FE-1544": ["backhoe.jpg", "Pexels"],
-  "FE-2302": ["track-loader.jpg", "Pexels"],
-  "FE-2388": ["track-loader.jpg", "Pexels"],
-  "FE-1688": ["track-loader.jpg", "Pexels"],
-  "FE-2441": ["skid-steer.jpg", "Pexels"],
-  "FE-3012": ["wheel-loader.jpg", "Pexels"],
-  "FE-2506": ["telehandler.jpg", "Pexels"],
-  "FE-2580": ["telehandler-jcb.jpg", "Wikimedia Commons, CC BY-SA 4.0"],
-  "FE-2611": ["roller.jpg", "Pexels"],
-  "FE-2688": ["plate.jpg", "Wikimedia Commons, CC BY-SA 4.0"],
-  "FE-2704": ["scissor.jpg", "Pexels"],
-  "FE-2744": ["aerial.jpg", "Pexels"],
-  "FE-2801": ["trailer-deck.jpg", "Wikimedia Commons"],
-  "FE-2866": ["bucket-2.jpg", "Wikimedia Commons, CC BY 4.0"],
-  "FE-2910": ["bucket.jpg", "Wikimedia Commons, CC BY 4.0"],
-};
-
 function photoFile(unit) {
-  return photos[unit.id][0];
+  return unit.photo;
 }
 
 function photoSrc(file) {
@@ -66,7 +43,18 @@ function photoImg(unit, { eager = false, cls = "machine-photo", alt } = {}) {
 }
 
 function photoFigure(unit, { eager = false } = {}) {
-  return `<figure class="art-panel">${photoImg(unit, { eager, alt: `${unit.year} ${unit.make} ${unit.model}` })}<figcaption class="photo-credit">${esc(photos[unit.id][1])}</figcaption></figure>`;
+  return `<figure class="art-panel">${photoImg(unit, { eager, alt: `${unit.year} ${unit.make} ${unit.model}` })}<figcaption class="photo-credit">${esc(unit.credit || "")}</figcaption></figure>`;
+}
+
+function modelStage(unit) {
+  if (!unit.model) return "";
+  const src = `${basePath}/models/${unit.model}`;
+  const label = `${unit.year} ${unit.make} ${unit.model}`;
+  return `<div class="model-stage">
+    <model-viewer src="${src}" alt="Orbitable model of ${esc(label)}" camera-controls touch-action="pan-y" auto-rotate shadow-intensity="0.75" exposure="1.05" interaction-prompt="auto"></model-viewer>
+    <p class="photo-credit">Drag to orbit. The mesh is built to the published shape of this model.</p>
+  </div>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>`;
 }
 
 function write(file, html) {
@@ -362,7 +350,7 @@ function homePage() {
       <div class="dispatch-copy">
         <p class="eyebrow">Huetter Road yard · opened ${site.opened}</p>
         <h1>Iron on Huetter Road, with the price already on the sheet.</h1>
-        <p class="deck">${units.length} machines are parked between the office and the north apron: diggers, loaders, a pair of telehandlers, lifts, and the trailer that can actually tow the small ones. Ask for a quote. Nothing here goes in a cart.</p>
+        <p class="deck">${units.length} pieces are on the sheet: a Kubota SVL75-3, a Kubota U35-4, two telescopic dump trailers, and the buckets, blower, cutter, grapple, grader, auger, forks, coupler, thumb, and edge that fit them. Ask for a quote. Nothing here goes in a cart.</p>
         <div class="actions">
           <a class="btn btn-rust" href="/inventory/">Open the price sheet</a>
           <a class="btn btn-line" href="/finder/">Match a machine</a>
@@ -504,6 +492,7 @@ function equipmentPage(unit) {
       <div class="detail">
         <article>
           ${photoFigure(unit, { eager: true })}
+          ${modelStage(unit)}
           <p class="eyebrow">${esc(unit.id)} · stall ${esc(unit.bay)} · arrived ${esc(unit.arrived)}</p>
           <h1>${esc(unitName(unit))}</h1>
           <p class="feature-price" style="color:#9c3416">${money(unit.price)}</p>
