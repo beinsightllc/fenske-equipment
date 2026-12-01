@@ -1,28 +1,26 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "models");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const texDir = join(root, "public", "textures");
+const outDir = join(root, "public", "models");
 
-const C = {
-  orange: [0.92, 0.38, 0.08, 1],
-  black: [0.08, 0.08, 0.09, 1],
-  glass: [0.5, 0.7, 0.82, 0.45],
-  rubber: [0.12, 0.12, 0.12, 1],
-  steel: [0.62, 0.64, 0.67, 1],
-  dark: [0.18, 0.19, 0.2, 1],
-  tan: [0.78, 0.62, 0.36, 1],
-  red: [0.62, 0.1, 0.08, 1],
-  white: [0.9, 0.9, 0.88, 1],
-  yellow: [0.86, 0.68, 0.12, 1],
-};
+const ORANGE = [0.91, 0.36, 0.07, 1];
+const BLACK = [0.07, 0.07, 0.08, 1];
+const GLASS = [0.55, 0.72, 0.84, 0.42];
+const RUBBER = [0.11, 0.11, 0.12, 1];
+const STEEL = [0.58, 0.6, 0.62, 1];
+const DARK = [0.16, 0.17, 0.18, 1];
+const YELLOW = [0.82, 0.62, 0.1, 1];
+const RED = [0.55, 0.08, 0.07, 1];
 
-function rotX(v, a) {
+function rx(v, a) {
   const c = Math.cos(a);
   const s = Math.sin(a);
   return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c];
 }
-function rotY(v, a) {
+function ry(v, a) {
   const c = Math.cos(a);
   const s = Math.sin(a);
   return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
@@ -30,355 +28,395 @@ function rotY(v, a) {
 function add(v, p) {
   return [v[0] + p[0], v[1] + p[1], v[2] + p[2]];
 }
+function xf(v, rot, pos) {
+  return add(ry(rx(v, rot[0] || 0), rot[1] || 0), pos);
+}
+function xfn(n, rot) {
+  return ry(rx(n, rot[0] || 0), rot[1] || 0);
+}
 
-class Builder {
-  constructor() {
-    this.groups = new Map();
+class Model {
+  constructor(jpeg) {
+    this.jpeg = jpeg;
+    this.tex = { pos: [], nor: [], uv: [], idx: [] };
+    this.solids = new Map();
   }
-  group(color) {
+  solid(color) {
     const key = color.join(",");
-    if (!this.groups.has(key)) this.groups.set(key, { color, pos: [], idx: [] });
-    return this.groups.get(key);
+    if (!this.solids.has(key)) this.solids.set(key, { color, pos: [], nor: [], idx: [] });
+    return this.solids.get(key);
   }
-  face(g, verts, normal) {
-    const start = g.pos.length / 3;
-    for (const v of verts) {
-      g.pos.push(v[0], v[1], v[2], normal[0], normal[1], normal[2]);
-    }
-    g.idx.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  pushFace(buf, verts, normal, uvs) {
+    const start = buf.pos.length / 3;
+    verts.forEach((v, i) => {
+      buf.pos.push(v[0], v[1], v[2]);
+      buf.nor.push(normal[0], normal[1], normal[2]);
+      if (uvs) buf.uv.push(uvs[i][0], uvs[i][1]);
+    });
+    buf.idx.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
-  box(size, pos = [0, 0, 0], rot = [0, 0], color = C.orange, pivot = null) {
+  box(size, pos, rot, color, textured = false) {
     const [w, h, d] = size;
     const x = w / 2;
     const y = h / 2;
     const z = d / 2;
     const faces = [
-      [[-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z], [0, 1, 0]],
-      [[-x, -y, z], [x, -y, z], [x, -y, -z], [-x, -y, -z], [0, -1, 0]],
-      [[-x, -y, -z], [-x, y, -z], [-x, y, z], [-x, -y, z], [-1, 0, 0]],
-      [[x, -y, z], [x, y, z], [x, y, -z], [x, -y, -z], [1, 0, 0]],
-      [[x, -y, -z], [x, y, -z], [-x, y, -z], [-x, -y, -z], [0, 0, -1]],
-      [[-x, -y, z], [-x, y, z], [x, y, z], [x, -y, z], [0, 0, 1]],
+      [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z], [0, 1, 0]],
+      [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z], [0, -1, 0]],
+      [[-x, -y, z], [-x, y, z], [-x, y, -z], [-x, -y, -z], [-1, 0, 0]],
+      [[x, -y, -z], [x, y, -z], [x, y, z], [x, -y, z], [1, 0, 0]],
+      [[-x, -y, -z], [-x, y, -z], [x, y, -z], [x, -y, -z], [0, 0, -1]],
+      [[x, -y, z], [x, y, z], [-x, y, z], [-x, -y, z], [0, 0, 1]],
     ];
-    const g = this.group(color);
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
     for (const face of faces) {
-      const n = face[4];
-      const verts = face.slice(0, 4).map((v) => {
-        let p = rotY(rotX(v, rot[0] || 0), rot[1] || 0);
-        let nn = rotY(rotX(n, rot[0] || 0), rot[1] || 0);
-        if (pivot) {
-          p = add(rotX(add(p, pos.map((n, i) => n - pivot[i])), pivot.a || 0), pivot);
-          nn = rotX(nn, pivot.a || 0);
-        } else {
-          p = add(p, pos);
-        }
-        face.n = nn;
-        return p;
-      });
-      this.face(g, verts, face.n);
+      const n = xfn(face[4], rot);
+      const verts = face.slice(0, 4).map((v) => xf(v, rot, pos));
+      if (textured) this.pushFace(this.tex, verts, n, uv);
+      else this.pushFace(this.solid(color), verts, n);
     }
   }
-  cyl(r, h, pos, axis, color, seg = 14) {
-    const g = this.group(color);
-    const ring = (y) => {
-      const pts = [];
-      for (let i = 0; i < seg; i++) {
-        const a = (i / seg) * Math.PI * 2;
-        pts.push([Math.cos(a) * r, y, Math.sin(a) * r]);
+  sheet(cols, rows, size, pos, rot, color, textured = false) {
+    const [w, h] = size;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const cw = w / cols;
+        const ch = h / rows;
+        const u0 = x / cols;
+        const u1 = (x + 1) / cols;
+        const v0 = y / rows;
+        const v1 = (y + 1) / rows;
+        const local = [
+          [-w / 2 + x * cw, -h / 2 + y * ch, 0],
+          [-w / 2 + (x + 1) * cw, -h / 2 + y * ch, 0],
+          [-w / 2 + (x + 1) * cw, -h / 2 + (y + 1) * ch, 0],
+          [-w / 2 + x * cw, -h / 2 + (y + 1) * ch, 0],
+        ];
+        const n = xfn([0, 0, 1], rot);
+        const verts = local.map((v) => xf(v, rot, pos));
+        const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+        if (textured) this.pushFace(this.tex, verts, n, uv);
+        else this.pushFace(this.solid(color), verts, n);
       }
-      return pts;
-    };
+    }
+  }
+  cyl(r, h, pos, axis, color, seg = 16) {
+    const g = this.solid(color);
+    const ring = (yy) => Array.from({ length: seg }, (_, i) => {
+      const a = (i / seg) * Math.PI * 2;
+      return [Math.cos(a) * r, yy, Math.sin(a) * r];
+    });
     const map = (v) => {
       let p = v;
       if (axis === "x") p = [v[1], v[0], v[2]];
       if (axis === "z") p = [v[0], v[2], v[1]];
       return add(p, pos);
     };
-    const nmap = (v) => {
-      if (axis === "x") return [v[1], v[0], v[2]];
-      if (axis === "z") return [v[0], v[2], v[1]];
-      return v;
-    };
+    const nmap = (v) => (axis === "x" ? [v[1], v[0], v[2]] : axis === "z" ? [v[0], v[2], v[1]] : v);
     const bottom = ring(-h / 2);
     const top = ring(h / 2);
     for (let i = 0; i < seg; i++) {
       const j = (i + 1) % seg;
       const n = nmap([Math.cos(((i + 0.5) / seg) * Math.PI * 2), 0, Math.sin(((i + 0.5) / seg) * Math.PI * 2)]);
-      this.face(g, [map(bottom[i]), map(bottom[j]), map(top[j]), map(top[i])], n);
+      this.pushFace(g, [map(bottom[i]), map(bottom[j]), map(top[j]), map(top[i])], n);
     }
-    const startB = g.pos.length / 6;
-    for (const p of bottom) {
-      const m = map(p);
-      const n = nmap([0, -1, 0]);
-      g.pos.push(m[0], m[1], m[2], n[0], n[1], n[2]);
+  }
+  track(x, length, z = 0) {
+    const shoes = 16;
+    for (const lift of [0.06, 0.46]) {
+      for (let i = 0; i < shoes; i++) {
+        const zz = z - length / 2 + ((i + 0.5) * length) / shoes;
+        this.box([0.38, 0.07, (length / shoes) * 0.78], [x, lift, zz], [0, 0], RUBBER);
+        this.box([0.3, 0.045, (length / shoes) * 0.28], [x, lift + (lift < 0.2 ? 0.05 : -0.05), zz], [0, 0], BLACK);
+      }
     }
-    const centerB = g.pos.length / 6;
-    const cb = map([0, -h / 2, 0]);
-    const nb = nmap([0, -1, 0]);
-    g.pos.push(cb[0], cb[1], cb[2], nb[0], nb[1], nb[2]);
-    for (let i = 0; i < seg; i++) g.idx.push(centerB, startB + ((i + 1) % seg), startB + i);
-    const startT = g.pos.length / 6;
-    for (const p of top) {
-      const m = map(p);
-      const n = nmap([0, 1, 0]);
-      g.pos.push(m[0], m[1], m[2], n[0], n[1], n[2]);
-    }
-    const centerT = g.pos.length / 6;
-    const ct = map([0, h / 2, 0]);
-    const nt = nmap([0, 1, 0]);
-    g.pos.push(ct[0], ct[1], ct[2], nt[0], nt[1], nt[2]);
-    for (let i = 0; i < seg; i++) g.idx.push(centerT, startT + i, startT + ((i + 1) % seg));
+    this.cyl(0.2, 0.32, [x, 0.26, z + length * 0.4], "x", DARK, 14);
+    this.cyl(0.16, 0.32, [x, 0.26, z - length * 0.4], "x", DARK, 14);
+    this.cyl(0.1, 0.28, [x, 0.26, z], "x", STEEL, 10);
   }
 }
 
-function tracks(b, x, z, len, color = C.rubber) {
-  b.box([0.34, 0.42, len], [x, 0.28, z], [0, 0], color);
-  b.cyl(0.18, 0.3, [x, 0.28, z + len * 0.38], "x", C.dark, 12);
-  b.cyl(0.16, 0.3, [x, 0.28, z - len * 0.38], "x", C.dark, 12);
+function svl(m) {
+  m.track(-0.78, 2.05);
+  m.track(0.78, 2.05);
+  m.box([1.25, 0.55, 1.45], [0, 0.78, -0.1], [0, 0], ORANGE, true);
+  m.box([1.12, 1.05, 1.05], [0, 1.45, 0.05], [0, 0], ORANGE, true);
+  m.box([0.95, 0.78, 0.04], [0, 1.48, 0.58], [0, 0], GLASS);
+  m.box([0.04, 0.7, 0.72], [-0.56, 1.42, 0.02], [0, 0], GLASS);
+  m.box([0.04, 0.7, 0.72], [0.56, 1.42, 0.02], [0, 0], GLASS);
+  m.box([1.16, 0.08, 1.12], [0, 2.0, 0], [0, 0], BLACK);
+  m.box([1.3, 0.72, 0.78], [0, 1.05, -0.95], [0, 0], ORANGE, true);
+  m.cyl(0.26, 0.06, [0, 1.05, -1.36], "z", BLACK, 18);
+  m.box([0.1, 0.14, 0.85], [-0.55, 1.05, 0.72], [0, 0], DARK);
+  m.box([0.1, 0.14, 0.85], [0.55, 1.05, 0.72], [0, 0], DARK);
+  m.box([1.45, 0.16, 0.62], [0, 0.48, 1.25], [0.45, 0], STEEL, true);
+  m.box([1.38, 0.32, 0.1], [0, 0.28, 1.52], [0, 0], STEEL);
+  for (let i = -3; i <= 3; i++) m.box([0.06, 0.1, 0.08], [i * 0.16, 0.16, 1.58], [0.45, 0], BLACK);
 }
 
-function svl(b) {
-  tracks(b, -0.72, 0, 1.85);
-  tracks(b, 0.72, 0, 1.85);
-  b.box([1.15, 0.55, 1.35], [0, 0.72, -0.15], [0, 0], C.orange);
-  b.box([1.05, 0.95, 0.95], [0, 1.35, -0.05], [0, 0], C.orange);
-  b.box([0.9, 0.72, 0.06], [0, 1.4, 0.46], [0, 0], C.glass);
-  b.box([0.06, 0.62, 0.7], [-0.52, 1.38, -0.02], [0, 0], C.glass);
-  b.box([0.06, 0.62, 0.7], [0.52, 1.38, -0.02], [0, 0], C.glass);
-  b.box([1.0, 0.08, 1.05], [0, 1.86, -0.08], [0, 0], C.black);
-  b.box([1.2, 0.7, 0.7], [0, 0.95, -0.85], [0, 0], C.orange);
-  b.cyl(0.22, 0.08, [0, 1.0, -1.22], "z", C.black, 16);
-  b.box([0.12, 0.16, 0.7], [-0.48, 0.95, 0.55], [0, 0], C.dark);
-  b.box([0.12, 0.16, 0.7], [0.48, 0.95, 0.55], [0, 0], C.dark);
-  b.box([1.35, 0.12, 0.55], [0, 0.42, 1.15], [0.4, 0], C.steel);
-  b.box([1.28, 0.28, 0.12], [0, 0.28, 1.38], [0, 0], C.steel);
-  b.box([1.15, 0.08, 0.42], [0, 0.22, 1.22], [0, 0], C.dark);
+function u35(m) {
+  m.track(-0.55, 1.7, 0);
+  m.track(0.55, 1.7, 0);
+  m.box([1.25, 0.1, 0.28], [0.08, 0.48, 0.95], [0, 0.22], STEEL);
+  m.box([0.08, 0.16, 0.22], [-0.35, 0.58, 0.95], [0, 0.5], STEEL);
+  m.box([0.08, 0.16, 0.22], [0.5, 0.58, 0.95], [0, -0.2], STEEL);
+  m.box([1.05, 0.5, 0.95], [0, 0.78, -0.1], [0, 0], ORANGE, true);
+  m.box([0.82, 0.78, 0.7], [0, 1.32, 0.02], [0, 0], ORANGE, true);
+  m.box([0.7, 0.06, 0.74], [0, 1.72, 0], [0, 0], BLACK);
+  m.box([0.64, 0.46, 0.04], [0, 1.35, 0.38], [0, 0], GLASS);
+  m.box([0.04, 0.42, 0.5], [-0.4, 1.32, 0], [0, 0], GLASS);
+  m.box([0.04, 0.42, 0.5], [0.4, 1.32, 0], [0, 0], GLASS);
+  m.box([0.55, 0.42, 0.4], [0, 0.9, -0.62], [0, 0], DARK);
+  m.box([0.18, 0.16, 0.95], [0, 1.25, 0.7], [-0.65, 0], ORANGE, true);
+  m.cyl(0.05, 0.7, [0.14, 1.35, 0.55], "z", STEEL, 10);
+  m.box([0.14, 0.14, 0.75], [0, 0.78, 1.2], [0.4, 0], ORANGE, true);
+  m.box([0.62, 0.22, 0.32], [0, 0.42, 1.48], [0.25, 0], STEEL, true);
+  for (let i = -1; i <= 1; i++) m.box([0.05, 0.08, 0.07], [i * 0.12, 0.28, 1.62], [0.25, 0], BLACK);
 }
 
-function u35(b) {
-  tracks(b, -0.48, 0, 1.55);
-  tracks(b, 0.48, 0, 1.55);
-  b.box([1.15, 0.12, 0.22], [0.05, 0.42, 0.85], [0, 0.18], C.steel);
-  b.box([0.9, 0.48, 0.85], [0, 0.7, -0.15], [0, 0], C.orange);
-  b.box([0.78, 0.72, 0.62], [-0.05, 1.2, -0.05], [0, 0], C.orange);
-  b.box([0.62, 0.08, 0.7], [-0.05, 1.58, -0.05], [0, 0], C.black);
-  b.box([0.58, 0.42, 0.05], [-0.05, 1.25, 0.28], [0, 0], C.glass);
-  b.box([0.05, 0.4, 0.45], [-0.36, 1.22, -0.02], [0, 0], C.glass);
-  b.box([0.42, 0.38, 0.35], [0, 0.85, -0.55], [0, 0], C.dark);
-  b.box([0.16, 0.16, 0.85], [0, 1.15, 0.55], [-0.7, 0], C.orange);
-  b.box([0.14, 0.14, 0.7], [0, 0.72, 1.05], [0.35, 0], C.orange);
-  b.box([0.55, 0.22, 0.28], [0, 0.42, 1.28], [0.2, 0], C.steel);
-  b.box([0.08, 0.22, 0.18], [0.12, 0.62, 1.15], [0, 0], C.dark);
-}
-
-function dump(b, { bed, color, ramps }) {
-  b.box([0.16, 0.14, 2.1], [-0.55, 0.55, 0.15], [0, 0], C.dark);
-  b.box([0.16, 0.14, 2.1], [0.55, 0.55, 0.15], [0, 0], C.dark);
-  b.box([0.18, 0.14, 1.15], [0, 0.5, 1.55], [0, 0], C.dark);
-  b.cyl(0.28, 0.22, [-0.72, 0.32, -0.15], "x", C.black, 14);
-  b.cyl(0.28, 0.22, [0.72, 0.32, -0.15], "x", C.black, 14);
-  b.cyl(0.28, 0.22, [-0.72, 0.32, 0.45], "x", C.black, 14);
-  b.cyl(0.28, 0.22, [0.72, 0.32, 0.45], "x", C.black, 14);
-  b.box([0.55, 0.28, 0.4], [0, 0.62, 1.85], [0, 0], color);
-  b.box([0.08, 0.45, 0.08], [0.35, 0.28, 1.7], [0, 0], C.steel);
-  const hinge = [0, 0.7, -0.85];
-  const tilt = 0.42;
-  const bedBox = (size, pos, col) => {
-    const local = add(pos, [0, 0, 0]);
-    b.box(size, local, [tilt, 0], col, { 0: hinge[0], 1: hinge[1], 2: hinge[2], a: 0 });
-  };
-  // Build the tilted bed by placing boxes already rotated around the rear hinge.
-  const place = (size, pos, col) => {
-    const g = b.group(col);
+function dump(m, { bed, color, ramps, sides }) {
+  m.box([0.14, 0.16, bed + 1.2], [-0.62, 0.55, 0.35], [0, 0], DARK);
+  m.box([0.14, 0.16, bed + 1.2], [0.62, 0.55, 0.35], [0, 0], DARK);
+  m.box([0.16, 0.14, 1.6], [0, 0.5, bed / 2 + 0.7], [0, 0], DARK);
+  m.box([0.7, 0.32, 0.45], [0, 0.68, 2.05], [0, 0], color, true);
+  m.box([0.08, 0.55, 0.08], [0.42, 0.22, 1.85], [0, 0], STEEL);
+  for (const z of [-0.25, 0.45]) {
+    for (const x of [-0.78, 0.78]) m.cyl(0.32, 0.24, [x, 0.32, z], "x", RUBBER, 16);
+    m.cyl(0.08, 1.7, [0, 0.32, z], "x", STEEL, 8);
+  }
+  const hinge = [0, 0.78, -0.95];
+  const tilt = 0.55;
+  const place = (size, pos, col, textured) => {
     const [w, h, d] = size;
     const x = w / 2;
     const y = h / 2;
     const z = d / 2;
     const faces = [
-      [[-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z], [0, 1, 0]],
-      [[-x, -y, z], [x, -y, z], [x, -y, -z], [-x, -y, -z], [0, -1, 0]],
-      [[-x, -y, -z], [-x, y, -z], [-x, y, z], [-x, -y, z], [-1, 0, 0]],
-      [[x, -y, z], [x, y, z], [x, y, -z], [x, -y, -z], [1, 0, 0]],
-      [[x, -y, -z], [x, y, -z], [-x, y, -z], [-x, -y, -z], [0, 0, -1]],
-      [[-x, -y, z], [-x, y, z], [x, y, z], [x, -y, z], [0, 0, 1]],
+      [[-x, y, z], [x, y, z], [x, y, -z], [-x, y, -z], [0, 1, 0]],
+      [[-x, -y, -z], [x, -y, -z], [x, -y, z], [-x, -y, z], [0, -1, 0]],
+      [[-x, -y, z], [-x, y, z], [-x, y, -z], [-x, -y, -z], [-1, 0, 0]],
+      [[x, -y, -z], [x, y, -z], [x, y, z], [x, -y, z], [1, 0, 0]],
+      [[-x, -y, -z], [-x, y, -z], [x, y, -z], [x, -y, -z], [0, 0, -1]],
+      [[x, -y, z], [x, y, z], [-x, y, z], [-x, -y, z], [0, 0, 1]],
     ];
     for (const face of faces) {
-      const n0 = face[4];
-      const verts = face.slice(0, 4).map((v) => {
-        const world = add(v, pos);
-        const rel = [world[0] - hinge[0], world[1] - hinge[1], world[2] - hinge[2]];
-        return add(rotX(rel, tilt), hinge);
-      });
-      const n = rotX(n0, tilt);
-      b.face(g, verts, n);
+      const n = rx(face[4], tilt);
+      const verts = face.slice(0, 4).map((v) => add(rx(add(v, pos).map((n, i) => n - hinge[i]), tilt), hinge));
+      const uv = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      if (textured) m.pushFace(m.tex, verts, n, uv);
+      else m.pushFace(m.solid(col), verts, n);
     }
   };
-  place([1.55, 0.08, bed], [0, 0.78, 0.1], color);
-  place([0.06, 0.42, bed], [-0.76, 1.0, 0.1], color);
-  place([0.06, 0.42, bed], [0.76, 1.0, 0.1], color);
-  place([1.55, 0.42, 0.06], [0, 1.0, 0.1 + bed / 2], color);
-  place([1.55, 0.5, 0.06], [0, 1.02, 0.1 - bed / 2], C.dark);
-  // telescopic stages, standing from frame up toward the raised front
-  b.cyl(0.07, 0.35, [0, 0.78, 0.72], "y", C.steel, 10);
-  b.cyl(0.05, 0.28, [0, 1.02, 0.78], "y", C.steel, 10);
-  b.cyl(0.035, 0.22, [0, 1.22, 0.84], "y", C.yellow, 10);
-  if (ramps) {
-    b.box([0.12, 0.05, 1.3], [-0.95, 0.7, 0.2], [0, 0], C.steel);
-    b.box([0.12, 0.05, 1.3], [0.95, 0.7, 0.2], [0, 0], C.steel);
+  place([2.05, 0.08, bed], [0, 0.86, 0.15], color, true);
+  place([0.06, sides, bed], [-1.02, 0.86 + sides / 2, 0.15], color, true);
+  place([0.06, sides, bed], [1.02, 0.86 + sides / 2, 0.15], color, true);
+  place([2.05, sides, 0.06], [0, 0.86 + sides / 2, 0.15 + bed / 2], color, true);
+  place([2.05, sides * 0.9, 0.06], [0, 0.9 + sides / 2, 0.15 - bed / 2], DARK, false);
+  for (let i = 0; i < 12; i++) {
+    const z = 0.15 - bed / 2 + 0.25 + i * ((bed - 0.5) / 11);
+    place([1.85, 0.1, 0.05], [0, 0.8, z], DARK, false);
+    place([0.07, sides * 0.8, 0.05], [-0.98, 0.95, z], DARK, false);
+    place([0.07, sides * 0.8, 0.05], [0.98, 0.95, z], DARK, false);
   }
-  void bedBox;
+  m.cyl(0.09, 0.45, [0, 0.85, 0.85], "y", STEEL, 12);
+  m.cyl(0.065, 0.38, [0, 1.15, 0.95], "y", STEEL, 12);
+  m.cyl(0.045, 0.3, [0, 1.42, 1.05], "y", YELLOW, 12);
+  if (ramps) {
+    m.box([0.14, 0.05, 1.5], [-1.2, 0.72, 0.3], [0, 0], STEEL);
+    m.box([0.14, 0.05, 1.5], [1.2, 0.72, 0.3], [0, 0], STEEL);
+  } else {
+    m.box([1.6, 0.04, 0.08], [0, 0.42, -1.05], [0, 0], RED);
+    m.box([1.6, 0.04, 0.08], [0, 0.36, -1.05], [0, 0], [0.92, 0.92, 0.9, 1]);
+  }
 }
 
-function bucket(b, width, depth, tall) {
-  b.box([width, 0.08, depth], [0, 0.15, 0], [0.5, 0], C.steel);
-  b.box([width, tall, 0.06], [0, tall / 2, -depth / 2], [0.15, 0], C.steel);
-  b.box([0.05, tall * 0.8, depth], [-width / 2, tall * 0.35, 0], [0.3, 0], C.steel);
-  b.box([0.05, tall * 0.8, depth], [width / 2, tall * 0.35, 0], [0.3, 0], C.steel);
-  for (let i = -2; i <= 2; i++) b.box([0.06, 0.1, 0.08], [i * width * 0.18, 0.02, depth * 0.42], [0.5, 0], C.dark);
+function bucket(m, width) {
+  m.box([width, 0.08, 0.62], [0, 0.18, 0], [0.55, 0], STEEL, true);
+  m.box([width, 0.42, 0.06], [0, 0.38, -0.28], [0.15, 0], STEEL, true);
+  m.box([0.05, 0.36, 0.55], [-width / 2, 0.32, 0], [0.35, 0], STEEL);
+  m.box([0.05, 0.36, 0.55], [width / 2, 0.32, 0], [0.35, 0], STEEL);
+  const teeth = Math.max(3, Math.round(width / 0.16));
+  for (let i = 0; i < teeth; i++) {
+    const x = -width / 2 + ((i + 0.5) * width) / teeth;
+    m.box([0.05, 0.08, 0.1], [x, 0.05, 0.32], [0.55, 0], BLACK);
+  }
 }
 
-function models() {
-  return {
-    "svl75.glb": (b) => svl(b),
-    "u35.glb": (b) => u35(b),
-    "fox-dump.glb": (b) => dump(b, { bed: 2.35, color: C.dark, ramps: true }),
-    "bigtex.glb": (b) => dump(b, { bed: 2.15, color: C.black, ramps: false }),
-    "hd-bucket.glb": (b) => bucket(b, 1.55, 0.7, 0.48),
-    "snowblower.glb": (b) => {
-      b.box([1.85, 0.7, 0.55], [0, 0.4, 0], [0, 0], C.tan);
-      b.cyl(0.12, 1.6, [0, 0.4, 0.2], "x", C.steel, 12);
-      b.box([0.28, 0.9, 0.28], [0.55, 1.05, -0.05], [0, 0], C.black);
-      b.box([0.22, 0.16, 0.35], [0.55, 1.45, 0.1], [0.6, 0], C.orange);
-    },
-    "brush-cutter.glb": (b) => {
-      b.cyl(0.85, 0.16, [0, 0.28, 0], "y", C.tan, 20);
-      b.box([0.08, 0.04, 1.15], [0, 0.16, 0], [0, 0.4], C.steel);
-      b.box([0.35, 0.22, 0.35], [0, 0.48, -0.15], [0, 0], C.dark);
-    },
-    "grapple.glb": (b) => {
-      b.box([1.35, 0.12, 0.35], [0, 0.7, 0], [0, 0], C.tan);
-      b.box([0.1, 0.55, 0.12], [-0.45, 0.4, 0.15], [0.8, 0], C.dark);
-      b.box([0.1, 0.55, 0.12], [0.45, 0.4, 0.15], [-0.8, 0], C.dark);
-      b.box([0.1, 0.4, 0.1], [-0.28, 0.28, 0.28], [0.4, 0], C.steel);
-      b.box([0.1, 0.4, 0.1], [0.28, 0.28, 0.28], [-0.4, 0], C.steel);
-      b.cyl(0.06, 0.7, [0, 0.85, 0], "x", C.orange, 10);
-    },
-    "grader.glb": (b) => {
-      b.box([1.7, 0.35, 0.08], [0, 0.35, 0.15], [0.3, 0], C.tan);
-      b.box([1.2, 0.08, 0.45], [0, 0.55, -0.1], [0, 0], C.dark);
-      for (let i = -3; i <= 3; i++) b.box([0.04, 0.12, 0.04], [i * 0.18, 0.18, 0.22], [0, 0], C.steel);
-    },
-    "auger.glb": (b) => {
-      b.box([0.45, 0.38, 0.4], [0, 0.7, 0], [0, 0], C.tan);
-      b.cyl(0.06, 0.9, [-0.18, 0.2, 0.05], "y", C.steel, 10);
-      b.cyl(0.09, 0.75, [0.2, 0.28, 0.05], "y", C.dark, 10);
-      b.box([0.7, 0.08, 0.28], [0, 0.95, 0], [0, 0], C.orange);
-    },
-    "forks.glb": (b) => {
-      b.box([1.15, 0.35, 0.08], [0, 0.55, -0.15], [0, 0], C.tan);
-      b.box([0.08, 0.08, 1.15], [-0.28, 0.28, 0.4], [0, 0], C.steel);
-      b.box([0.08, 0.08, 1.15], [0.28, 0.28, 0.4], [0, 0], C.steel);
-      b.box([0.08, 0.28, 0.08], [-0.28, 0.42, -0.12], [0, 0], C.steel);
-      b.box([0.08, 0.28, 0.08], [0.28, 0.42, -0.12], [0, 0], C.steel);
-    },
-    "coupler.glb": (b) => {
-      b.box([0.55, 0.28, 0.32], [0, 0.35, 0], [0, 0], C.orange);
-      b.box([0.48, 0.08, 0.12], [0, 0.52, 0.12], [0.4, 0], C.steel);
-      b.cyl(0.04, 0.62, [0, 0.22, -0.1], "x", C.dark, 10);
-    },
-    "thumb.glb": (b) => {
-      b.box([0.28, 0.12, 0.55], [0, 0.45, 0], [0.9, 0], C.orange);
-      b.box([0.08, 0.35, 0.1], [-0.08, 0.22, 0.22], [0.4, 0], C.dark);
-      b.box([0.08, 0.35, 0.1], [0.08, 0.22, 0.22], [0.4, 0], C.dark);
-      b.cyl(0.04, 0.32, [0.16, 0.55, -0.05], "z", C.steel, 10);
-    },
-    "bucket-12.glb": (b) => bucket(b, 0.32, 0.55, 0.42),
-    "bucket-24.glb": (b) => bucket(b, 0.62, 0.58, 0.42),
-    "grading-bucket.glb": (b) => {
-      b.box([0.95, 0.08, 0.5], [0, 0.16, 0], [0.35, 0], C.steel);
-      b.box([0.95, 0.32, 0.06], [0, 0.32, -0.22], [0.1, 0], C.steel);
-      b.box([0.95, 0.05, 0.08], [0, 0.05, 0.24], [0.35, 0], C.yellow);
-    },
-    "cutting-edge.glb": (b) => {
-      b.box([0.95, 0.08, 0.1], [0, 0.2, 0], [0, 0], C.steel);
-      for (let i = -4; i <= 4; i++) b.cyl(0.015, 0.04, [i * 0.09, 0.2, 0], "y", C.dark, 8);
-    },
-  };
+function build(name, jpeg) {
+  const m = new Model(jpeg);
+  if (name === "svl75.glb") svl(m);
+  else if (name === "u35.glb") u35(m);
+  else if (name === "fox-dump.glb") dump(m, { bed: 4.3, color: DARK, ramps: true, sides: 0.7 });
+  else if (name === "bigtex.glb") dump(m, { bed: 4.27, color: BLACK, ramps: false, sides: 0.61 });
+  else if (name === "hd-bucket.glb") bucket(m, 1.88);
+  else if (name === "snowblower.glb") {
+    m.box([2.13, 0.75, 0.6], [0, 0.45, 0], [0, 0], ORANGE, true);
+    m.cyl(0.16, 1.9, [0, 0.42, 0.18], "x", STEEL, 16);
+    m.box([0.32, 1.05, 0.32], [0.55, 1.15, -0.05], [0, 0], BLACK, true);
+    m.box([0.24, 0.18, 0.4], [0.55, 1.7, 0.12], [0.7, 0], ORANGE, true);
+  } else if (name === "brush-cutter.glb") {
+    m.cyl(0.92, 0.18, [0, 0.28, 0], "y", ORANGE, 24);
+    m.box([0.08, 0.04, 1.35], [0, 0.16, 0], [0, 0.3], STEEL);
+    m.box([0.08, 0.04, 1.2], [0, 0.16, 0], [0, -0.5], STEEL);
+    m.box([0.4, 0.28, 0.4], [0, 0.5, -0.1], [0, 0], DARK, true);
+  } else if (name === "grapple.glb") {
+    m.box([1.55, 0.14, 0.4], [0, 0.85, 0], [0, 0], ORANGE, true);
+    m.box([0.1, 0.7, 0.12], [-0.5, 0.45, 0.18], [0.9, 0], DARK);
+    m.box([0.1, 0.7, 0.12], [0.5, 0.45, 0.18], [-0.9, 0], DARK);
+    m.box([0.1, 0.55, 0.1], [-0.28, 0.32, 0.32], [0.45, 0], STEEL);
+    m.box([0.1, 0.55, 0.1], [0.28, 0.32, 0.32], [-0.45, 0], STEEL);
+    m.cyl(0.07, 0.9, [0, 1.02, 0], "x", YELLOW, 12);
+  } else if (name === "grader.glb") {
+    m.box([2.13, 0.42, 0.08], [0, 0.38, 0.2], [0.35, 0], STEEL, true);
+    m.box([1.4, 0.1, 0.55], [0, 0.62, -0.1], [0, 0], ORANGE, true);
+    for (let i = -5; i <= 5; i++) m.box([0.04, 0.14, 0.04], [i * 0.16, 0.16, 0.28], [0, 0], BLACK);
+  } else if (name === "auger.glb") {
+    m.box([0.5, 0.42, 0.42], [0, 0.85, 0], [0, 0], ORANGE, true);
+    m.cyl(0.07, 1.05, [-0.2, 0.25, 0.05], "y", STEEL, 12);
+    m.cyl(0.1, 0.85, [0.22, 0.35, 0.05], "y", DARK, 12);
+    for (let i = 0; i < 8; i++) {
+      m.box([0.16, 0.05, 0.05], [-0.2, 0.15 + i * 0.1, 0.1], [0, i], STEEL);
+      m.box([0.22, 0.05, 0.05], [0.22, 0.2 + i * 0.08, 0.12], [0, i + 0.4], DARK);
+    }
+  } else if (name === "forks.glb") {
+    m.box([1.25, 0.42, 0.1], [0, 0.62, -0.2], [0, 0], ORANGE, true);
+    m.box([0.08, 0.08, 1.22], [-0.32, 0.28, 0.42], [0, 0], STEEL, true);
+    m.box([0.08, 0.08, 1.22], [0.32, 0.28, 0.42], [0, 0], STEEL, true);
+    m.box([0.08, 0.34, 0.08], [-0.32, 0.48, -0.16], [0, 0], STEEL);
+    m.box([0.08, 0.34, 0.08], [0.32, 0.48, -0.16], [0, 0], STEEL);
+  } else if (name === "coupler.glb") {
+    m.box([0.62, 0.32, 0.36], [0, 0.4, 0], [0, 0], ORANGE, true);
+    m.box([0.5, 0.08, 0.14], [0, 0.58, 0.16], [0.5, 0], STEEL);
+    m.cyl(0.045, 0.7, [0, 0.24, -0.12], "x", DARK, 12);
+    m.box([0.08, 0.2, 0.08], [-0.22, 0.55, 0.1], [0, 0], YELLOW);
+  } else if (name === "thumb.glb") {
+    for (let i = 0; i < 8; i++) {
+      const a = 0.4 + i * 0.16;
+      m.box([0.32, 0.1, 0.16], [0, 0.35 + Math.sin(a) * 0.15, i * 0.1], [a, 0], ORANGE, true);
+      m.box([0.08, 0.22, 0.08], [-0.1, 0.2 + Math.sin(a) * 0.1, 0.12 + i * 0.1], [a * 0.6, 0], DARK);
+      m.box([0.08, 0.22, 0.08], [0.1, 0.2 + Math.sin(a) * 0.1, 0.12 + i * 0.1], [a * 0.6, 0], DARK);
+    }
+    m.cyl(0.05, 0.55, [0.22, 0.7, 0.05], "z", YELLOW, 14);
+    m.box([0.12, 0.12, 0.2], [0, 0.55, -0.1], [0, 0], STEEL);
+  } else if (name === "bucket-12.glb") bucket(m, 0.3);
+  else if (name === "bucket-24.glb") bucket(m, 0.61);
+  else if (name === "grading-bucket.glb") {
+    m.box([0.91, 0.08, 0.55], [0, 0.18, 0], [0.4, 0], STEEL, true);
+    m.box([0.91, 0.36, 0.06], [0, 0.36, -0.24], [0.1, 0], STEEL, true);
+    m.box([0.04, 0.3, 0.45], [-0.45, 0.28, 0], [0.3, 0], STEEL);
+    m.box([0.04, 0.3, 0.45], [0.45, 0.28, 0], [0.3, 0], STEEL);
+    m.box([0.91, 0.05, 0.08], [0, 0.06, 0.26], [0.4, 0], YELLOW);
+  } else if (name === "cutting-edge.glb") {
+    m.box([0.91, 0.1, 0.12], [0, 0.2, 0], [0, 0], STEEL, true);
+    for (let i = -5; i <= 5; i++) m.cyl(0.018, 0.06, [i * 0.07, 0.2, 0], "y", BLACK, 8);
+  }
+  return m;
 }
 
-function toGlb(builder) {
-  const primitives = [...builder.groups.values()];
+function pad(n) {
+  return (n + 3) & ~3;
+}
+
+function toGlb(model) {
+  const parts = [];
+  if (model.tex.idx.length) parts.push({ kind: "tex", buf: model.tex });
+  for (const solid of model.solids.values()) {
+    if (solid.idx.length) parts.push({ kind: "solid", buf: solid, color: solid.color });
+  }
   const blobs = [];
-  let byteLength = 0;
-  const bufferViews = [];
+  let offset = 0;
+  const views = [];
   const accessors = [];
-  const meshPrims = [];
+  const prims = [];
   const materials = [];
-  primitives.forEach((g, index) => {
-    const pos = new Float32Array(g.pos.filter((_, i) => i % 6 < 3));
-    const nor = new Float32Array(g.pos.filter((_, i) => i % 6 >= 3));
-    const idx = new Uint16Array(g.idx);
-    const chunks = [
-      { data: pos, type: "VEC3", component: 5126 },
-      { data: nor, type: "VEC3", component: 5126 },
-      { data: idx, type: "SCALAR", component: 5123 },
-    ];
-    const attr = {};
-    chunks.forEach((chunk, ci) => {
-      const pad = (4 - (byteLength % 4)) % 4;
-      byteLength += pad;
-      const viewIndex = bufferViews.length;
-      bufferViews.push({ buffer: 0, byteOffset: byteLength, byteLength: chunk.data.byteLength, target: ci === 2 ? 34963 : 34962 });
-      const count = ci === 2 ? chunk.data.length : chunk.data.length / 3;
-      const accessor = { bufferView: viewIndex, componentType: chunk.component, count, type: chunk.type };
-      if (ci === 0) {
-        let min = [Infinity, Infinity, Infinity];
-        let max = [-Infinity, -Infinity, -Infinity];
-        for (let i = 0; i < chunk.data.length; i += 3) {
-          for (let k = 0; k < 3; k++) {
-            min[k] = Math.min(min[k], chunk.data[i + k]);
-            max[k] = Math.max(max[k], chunk.data[i + k]);
-          }
-        }
-        accessor.min = min;
-        accessor.max = max;
+  const put = (arr, target) => {
+    offset = pad(offset);
+    const view = views.length;
+    const bytes = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength);
+    views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.length, target });
+    blobs.push(bytes);
+    offset += bytes.length;
+    return view;
+  };
+  parts.forEach((part) => {
+    const pos = new Float32Array(part.buf.pos);
+    const nor = new Float32Array(part.buf.nor);
+    const idx = new Uint16Array(part.buf.idx);
+    const posView = put(pos, 34962);
+    let min = [Infinity, Infinity, Infinity];
+    let max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < pos.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], pos[i + k]);
+        max[k] = Math.max(max[k], pos[i + k]);
       }
-      accessors.push(accessor);
-      blobs.push(Buffer.from(chunk.data.buffer));
-      byteLength += chunk.data.byteLength;
-      if (ci === 0) attr.POSITION = accessors.length - 1;
-      if (ci === 1) attr.NORMAL = accessors.length - 1;
-      if (ci === 2) meshPrims.push({ attributes: attr, indices: accessors.length - 1, material: index });
-    });
-    const alpha = g.color[3] < 1;
-    materials.push({
-      pbrMetallicRoughness: {
-        baseColorFactor: g.color,
-        metallicFactor: 0.2,
-        roughnessFactor: 0.55,
-      },
-      alphaMode: alpha ? "BLEND" : "OPAQUE",
-      doubleSided: true,
-    });
+    }
+    const posAcc = accessors.length;
+    accessors.push({ bufferView: posView, componentType: 5126, count: pos.length / 3, type: "VEC3", min, max });
+    const norView = put(nor, 34962);
+    const norAcc = accessors.length;
+    accessors.push({ bufferView: norView, componentType: 5126, count: nor.length / 3, type: "VEC3" });
+    const attrs = { POSITION: posAcc, NORMAL: norAcc };
+    let matIndex;
+    if (part.kind === "tex") {
+      const uv = new Float32Array(part.buf.uv);
+      const uvView = put(uv, 34962);
+      const uvAcc = accessors.length;
+      accessors.push({ bufferView: uvView, componentType: 5126, count: uv.length / 2, type: "VEC2" });
+      attrs.TEXCOORD_0 = uvAcc;
+      matIndex = materials.length;
+      materials.push({
+        pbrMetallicRoughness: {
+          baseColorTexture: { index: 0 },
+          metallicFactor: 0.15,
+          roughnessFactor: 0.65,
+        },
+        doubleSided: true,
+      });
+    } else {
+      const alpha = part.color[3] < 1;
+      matIndex = materials.length;
+      materials.push({
+        pbrMetallicRoughness: {
+          baseColorFactor: part.color,
+          metallicFactor: part.color === STEEL ? 0.6 : 0.15,
+          roughnessFactor: 0.5,
+        },
+        alphaMode: alpha ? "BLEND" : "OPAQUE",
+        doubleSided: true,
+      });
+    }
+    const idxView = put(idx, 34963);
+    const idxAcc = accessors.length;
+    accessors.push({ bufferView: idxView, componentType: 5123, count: idx.length, type: "SCALAR" });
+    prims.push({ attributes: attrs, indices: idxAcc, material: matIndex });
   });
-  const bin = Buffer.concat(blobs);
-  const paddedBin = Buffer.alloc((bin.length + 3) & ~3);
-  bin.copy(paddedBin);
+  offset = pad(offset);
+  const imageView = views.length;
+  views.push({ buffer: 0, byteOffset: offset, byteLength: model.jpeg.length });
+  blobs.push(model.jpeg);
+  offset += model.jpeg.length;
+  const bin = Buffer.concat(blobs.map((b) => b));
+  const padded = Buffer.alloc(pad(bin.length));
+  bin.copy(padded);
   const json = {
-    asset: { version: "2.0", generator: "fenske-yard-models" },
+    asset: { version: "2.0", generator: "fenske-photo-models" },
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: meshPrims }],
+    meshes: [{ primitives: prims }],
     materials,
-    buffers: [{ byteLength: paddedBin.length }],
-    bufferViews,
+    textures: [{ sampler: 0, source: 0 }],
+    samplers: [{ magFilter: 9729, minFilter: 9729, wrapS: 10497, wrapT: 10497 }],
+    images: [{ mimeType: "image/jpeg", bufferView: imageView }],
+    buffers: [{ byteLength: padded.length }],
+    bufferViews: views,
     accessors,
   };
   const jsonBuf = Buffer.from(JSON.stringify(json));
-  const jsonPad = Buffer.alloc((jsonBuf.length + 3) & ~3, 0x20);
+  const jsonPad = Buffer.alloc(pad(jsonBuf.length), 0x20);
   jsonBuf.copy(jsonPad);
-  const total = 12 + 8 + jsonPad.length + 8 + paddedBin.length;
+  const total = 12 + 8 + jsonPad.length + 8 + padded.length;
   const header = Buffer.alloc(12);
   header.write("glTF", 0);
   header.writeUInt32LE(2, 4);
@@ -387,17 +425,25 @@ function toGlb(builder) {
   jh.writeUInt32LE(jsonPad.length, 0);
   jh.write("JSON", 4);
   const bh = Buffer.alloc(8);
-  bh.writeUInt32LE(paddedBin.length, 0);
+  bh.writeUInt32LE(padded.length, 0);
   bh.write("BIN\0", 4);
-  return Buffer.concat([header, jh, jsonPad, bh, paddedBin]);
+  return Buffer.concat([header, jh, jsonPad, bh, padded]);
 }
 
 mkdirSync(outDir, { recursive: true });
-for (const [name, draw] of Object.entries(models())) {
-  const builder = new Builder();
-  draw(builder);
-  const glb = toGlb(builder);
-  writeFileSync(join(outDir, name), glb);
+const names = [
+  "svl75.glb", "u35.glb", "fox-dump.glb", "bigtex.glb", "hd-bucket.glb", "snowblower.glb",
+  "brush-cutter.glb", "grapple.glb", "grader.glb", "auger.glb", "forks.glb", "coupler.glb",
+  "thumb.glb", "bucket-12.glb", "bucket-24.glb", "grading-bucket.glb", "cutting-edge.glb",
+];
+for (const name of names) {
+  const jpeg = readFileSync(join(texDir, name.replace(".glb", ".jpg")));
+  if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error(`not a jpeg: ${name}`);
+  const model = build(name, jpeg);
+  const glb = toGlb(model);
   if (glb.toString("utf8", 0, 4) !== "glTF") throw new Error(`bad glb ${name}`);
-  console.log(name, glb.length);
+  if (!glb.includes(Buffer.from([0xff, 0xd8]))) throw new Error(`no texture ${name}`);
+  writeFileSync(join(outDir, name), glb);
+  const verts = model.tex.pos.length / 3 + [...model.solids.values()].reduce((n, g) => n + g.pos.length / 3, 0);
+  console.log(`${name} verts=${verts} bytes=${glb.length}`);
 }

@@ -17,6 +17,8 @@ jobs:
         with:
           node-version: 22
       - run: bash scripts/fetch-photos.sh
+      - run: pip install pillow
+      - run: python3 scripts/prep-textures.py
       - run: node scripts/build-models.mjs
       - run: touch public/.nojekyll
       - run: npm ci --omit=dev
