@@ -230,15 +230,253 @@ function dump(m, { bed, color, ramps, sides }) {
   }
 }
 
-function bucket(m, width) {
-  m.box([width, 0.08, 0.62], [0, 0.18, 0], [0.55, 0], STEEL, true);
-  m.box([width, 0.42, 0.06], [0, 0.38, -0.28], [0.15, 0], STEEL, true);
-  m.box([0.05, 0.36, 0.55], [-width / 2, 0.32, 0], [0.35, 0], STEEL);
-  m.box([0.05, 0.36, 0.55], [width / 2, 0.32, 0], [0.35, 0], STEEL);
-  const teeth = Math.max(3, Math.round(width / 0.16));
+function tooth(m, x, y, z, pitch = 0.35) {
+  m.box([0.07, 0.055, 0.07], [x, y, z], [pitch, 0], STEEL);
+  m.box([0.042, 0.04, 0.09], [x, y - 0.02, z + 0.07], [pitch + 0.28, 0], BLACK);
+  m.box([0.02, 0.022, 0.055], [x, y - 0.038, z + 0.135], [pitch + 0.48, 0], BLACK);
+}
+
+function shell(m, width, plates, radius, thick, color, textured) {
+  for (let i = 0; i < plates; i++) {
+    const span = 1.45;
+    const a = 0.2 + ((i + 0.5) / plates) * span;
+    const seg = (radius * span) / plates;
+    const y = 0.08 + Math.sin(a) * radius;
+    const z = 0.22 - Math.cos(a) * radius;
+    m.box([width, thick, seg * 1.12], [0, y, z], [a, 0], color, textured);
+  }
+}
+
+function helix(m, origin, axis, length, tubeR, flightR, turns, color) {
+  const [ox, oy, oz] = origin;
+  const steps = Math.round(turns * 18);
+  if (axis === "x") m.cyl(tubeR, length, origin, "x", STEEL, 12);
+  else m.cyl(tubeR, length, origin, "y", STEEL, 12);
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    const ang = t * turns * Math.PI * 2;
+    const along = -length / 2 + t * length;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    const reach = tubeR + flightR * 0.42;
+    if (axis === "x") {
+      m.box([0.04, flightR * 0.95, 0.016], [ox + along, oy + c * reach, oz + s * reach], [ang, 0], color);
+    } else {
+      m.box([flightR * 0.95, 0.016, 0.045], [ox + c * reach, oy + along, oz + s * reach], [0, ang], color);
+    }
+  }
+}
+
+function arcBar(m, x, y0, z0, radius, start, sweep, steps, size, color, textured = false) {
+  for (let i = 0; i < steps; i++) {
+    const a = start + ((i + 0.5) / steps) * sweep;
+    const y = y0 + Math.sin(a) * radius;
+    const z = z0 + (1 - Math.cos(a)) * radius * 0.85;
+    m.box(size, [x, y, z], [a, 0], color, textured && i % 2 === 0);
+  }
+}
+
+function heavyBucket(m) {
+  const w = 1.88;
+  shell(m, w, 10, 0.48, 0.04, STEEL, true);
+  m.box([w, 0.06, 0.08], [0, 0.06, 0.58], [0.55, 0], STEEL, true);
+  m.box([w + 0.04, 0.1, 0.12], [0, 0.72, -0.18], [0.15, 0], ORANGE, true);
+  m.box([0.06, 0.42, 0.55], [-w / 2, 0.36, 0.12], [0.35, 0], DARK);
+  m.box([0.06, 0.42, 0.55], [w / 2, 0.36, 0.12], [0.35, 0], DARK);
+  m.box([0.55, 0.42, 0.06], [0, 0.48, -0.22], [0, 0], ORANGE, true);
+  m.cyl(0.04, 0.62, [0, 0.62, -0.18], "x", DARK, 12);
+  for (let i = 0; i < 8; i++) {
+    const x = -w / 2 + 0.14 + i * ((w - 0.28) / 7);
+    tooth(m, x, 0.04, 0.58, 0.5);
+  }
+}
+
+function snowblower(m) {
+  const panels = 12;
+  for (let i = 0; i < panels; i++) {
+    const a = 0.25 + (i / panels) * 2.4;
+    const y = 0.42 + Math.sin(a) * 0.38;
+    const z = -0.08 + Math.cos(a) * 0.08;
+    m.box([2.13, 0.12, 0.045], [0, y, z], [a - 1.2, 0], ORANGE, true);
+  }
+  m.box([0.05, 0.72, 0.55], [-1.08, 0.42, 0.08], [0, 0], ORANGE, true);
+  m.box([0.05, 0.72, 0.55], [1.08, 0.42, 0.08], [0, 0], ORANGE, true);
+  helix(m, [-0.48, 0.4, 0.16], "x", 0.95, 0.06, 0.2, 2.5, STEEL);
+  helix(m, [0.52, 0.4, 0.16], "x", 0.95, 0.06, 0.2, 2.5, STEEL);
+  m.cyl(0.22, 0.28, [0.02, 0.42, 0.02], "z", DARK, 16);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    m.box([0.06, 0.16, 0.04], [Math.cos(a) * 0.12, 0.42 + Math.sin(a) * 0.12, 0.02], [a, 0], STEEL);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.11;
+    m.box([0.26, 0.16, 0.2], [0.62, 0.85 + i * 0.13, -0.02 + i * 0.035], [a, 0], ORANGE, true);
+  }
+  m.box([0.32, 0.05, 0.28], [0.62, 1.95, 0.28], [0.9, 0], BLACK, true);
+  m.box([0.16, 0.05, 0.28], [-0.85, 0.08, 0.18], [0, 0], DARK);
+  m.box([0.16, 0.05, 0.28], [0.85, 0.08, 0.18], [0, 0], DARK);
+  m.box([0.7, 0.28, 0.06], [0, 0.55, -0.28], [0, 0], DARK, true);
+}
+
+function cutter(m) {
+  m.cyl(0.91, 0.08, [0, 0.32, 0], "y", ORANGE, 36);
+  m.sheet(10, 10, [1.5, 1.5], [0, 0.37, 0], [Math.PI / 2, 0], ORANGE, true);
+  m.cyl(0.12, 0.22, [0, 0.46, 0], "y", DARK, 14);
+  m.box([0.36, 0.16, 0.36], [0, 0.58, 0], [0, 0], DARK, true);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    m.box([0.07, 0.018, 0.78], [0, 0.18, 0], [0, a], STEEL);
+    const tip = xf([0, 0, 0.46], [0, a], [0, 0.18, 0]);
+    m.box([0.09, 0.012, 0.14], tip, [0, a], BLACK);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = -0.9 + (i / 15) * 1.8;
+    const x = Math.sin(a) * 0.78;
+    const z = Math.cos(a) * 0.78;
+    for (let k = 0; k < 4; k++) m.box([0.025, 0.045, 0.025], [x, 0.16 - k * 0.045, z], [0, a], DARK);
+  }
+  m.box([0.12, 0.04, 0.55], [-0.72, 0.1, 0], [0, 0], STEEL);
+  m.box([0.12, 0.04, 0.55], [0.72, 0.1, 0], [0, 0], STEEL);
+  m.box([0.55, 0.12, 0.08], [0, 0.42, -0.55], [0, 0], ORANGE);
+}
+
+function grapple(m) {
+  m.box([1.83, 0.12, 0.16], [0, 0.95, -0.05], [0, 0], ORANGE, true);
+  m.cyl(0.05, 1.7, [0, 0.78, 0.02], "x", DARK, 12);
+  const uppers = [-0.72, -0.36, 0, 0.36, 0.72];
+  for (const x of uppers) arcBar(m, x, 0.78, 0.02, 0.62, 0.15, 1.7, 9, [0.07, 0.07, 0.1], DARK, true);
+  const lowers = [-0.54, -0.18, 0.18, 0.54];
+  for (const x of lowers) arcBar(m, x, 0.42, 0.28, 0.4, -0.2, 1.35, 8, [0.06, 0.06, 0.09], STEEL);
+  m.cyl(0.045, 0.42, [-0.78, 0.7, -0.12], "z", YELLOW, 12);
+  m.cyl(0.028, 0.28, [-0.78, 0.7, 0.12], "z", STEEL, 10);
+  m.cyl(0.045, 0.42, [0.78, 0.7, -0.12], "z", YELLOW, 12);
+  m.cyl(0.028, 0.28, [0.78, 0.7, 0.12], "z", STEEL, 10);
+  m.box([0.5, 0.28, 0.06], [0, 0.85, -0.16], [0, 0], ORANGE, true);
+}
+
+function grader(m) {
+  const plates = 8;
+  for (let i = 0; i < plates; i++) {
+    const a = 0.15 + (i / plates) * 1.15;
+    m.box([2.13, 0.045, 0.14], [0, 0.28 + Math.sin(a) * 0.22, 0.18 - Math.cos(a) * 0.12], [a, 0], STEEL, true);
+  }
+  m.box([0.05, 0.48, 0.16], [-1.08, 0.4, 0.12], [0.3, 0], DARK);
+  m.box([0.05, 0.48, 0.16], [1.08, 0.4, 0.12], [0.3, 0], DARK);
+  m.box([1.5, 0.1, 0.42], [0, 0.72, -0.12], [0, 0], ORANGE, true);
+  m.box([0.12, 0.1, 0.7], [-0.4, 0.62, -0.05], [0, 0], DARK);
+  m.box([0.12, 0.1, 0.7], [0.4, 0.62, -0.05], [0, 0], DARK);
+  m.cyl(0.04, 0.55, [0.55, 0.58, -0.05], "z", YELLOW, 12);
+  for (let i = -4; i <= 4; i++) {
+    m.box([0.035, 0.16, 0.035], [i * 0.18, 0.12, 0.28], [0.2, 0], BLACK);
+    tooth(m, i * 0.18, 0.02, 0.32, 0.7);
+  }
+}
+
+function augerDrive(m) {
+  m.box([0.62, 0.28, 0.42], [0, 1.15, 0], [0, 0], ORANGE, true);
+  m.cyl(0.14, 0.22, [0, 0.95, 0], "y", DARK, 16);
+  m.box([0.22, 0.16, 0.08], [-0.28, 1.22, 0], [0, 0], STEEL);
+  m.box([0.22, 0.16, 0.08], [0.28, 1.22, 0], [0, 0], STEEL);
+  m.cyl(0.025, 0.35, [-0.18, 1.05, 0.22], "z", YELLOW, 8);
+  m.cyl(0.025, 0.35, [0.18, 1.05, 0.22], "z", YELLOW, 8);
+  helix(m, [-0.16, 0.42, 0], "y", 0.85, 0.04, 0.11, 4, STEEL);
+  helix(m, [0.2, 0.48, 0], "y", 0.72, 0.05, 0.16, 3.5, DARK);
+  m.box([0.04, 0.07, 0.04], [-0.16, -0.02, 0], [0.4, 0], BLACK);
+  m.box([0.05, 0.08, 0.05], [0.2, 0.08, 0], [0.4, 0], BLACK);
+}
+
+function forkTine(m, x) {
+  const n = 18;
+  const length = 1.22;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const w = 0.12 - t * 0.07;
+    const h = 0.055 - t * 0.036;
+    const d = length / n;
+    m.box([w, h, d * 1.08], [x, 0.16 + h / 2, t * length], [t > 0.88 ? -0.35 : 0, 0], STEEL, true);
+  }
+  for (let i = 0; i < 7; i++) m.box([0.11, 0.055, 0.07], [x, 0.24 + i * 0.055, -0.04], [0, 0], STEEL, true);
+}
+
+function forks(m) {
+  m.sheet(8, 5, [1.22, 0.55], [0, 0.62, -0.16], [0, 0], ORANGE, true);
+  m.box([1.28, 0.08, 0.08], [0, 0.9, -0.16], [0, 0], ORANGE);
+  m.box([1.28, 0.08, 0.08], [0, 0.36, -0.16], [0, 0], ORANGE);
+  m.box([0.08, 0.62, 0.08], [-0.6, 0.62, -0.16], [0, 0], DARK);
+  m.box([0.08, 0.62, 0.08], [0.6, 0.62, -0.16], [0, 0], DARK);
+  forkTine(m, -0.32);
+  forkTine(m, 0.32);
+}
+
+function coupler(m) {
+  m.box([0.58, 0.36, 0.26], [0, 0.38, -0.02], [0, 0], ORANGE, true);
+  m.sheet(6, 5, [0.5, 0.4], [0.3, 0.4, 0.02], [0, Math.PI / 2], ORANGE, true);
+  m.sheet(6, 5, [0.5, 0.4], [-0.3, 0.4, 0.02], [0, -Math.PI / 2], ORANGE, true);
+  for (let i = 0; i < 14; i++) {
+    const a = -0.7 + i * 0.2;
+    const y = 0.66 + Math.sin(a) * 0.2;
+    const z = 0.02 + Math.cos(a) * 0.18;
+    m.box([0.5, 0.05, 0.055], [0, y, z], [a, 0], STEEL, i < 4);
+    m.box([0.07, 0.05, 0.05], [-0.24, y - 0.02, z + 0.02], [a, 0], DARK);
+    m.box([0.07, 0.05, 0.05], [0.24, y - 0.02, z + 0.02], [a, 0], DARK);
+  }
+  m.box([0.5, 0.07, 0.1], [0, 0.16, 0.14], [0.45, 0], STEEL);
+  m.cyl(0.04, 0.66, [0, 0.28, -0.08], "x", DARK, 14);
+  m.cyl(0.032, 0.52, [0, 0.52, 0.04], "x", YELLOW, 12);
+  m.box([0.08, 0.22, 0.1], [-0.3, 0.48, 0.08], [0, 0], DARK);
+  m.box([0.08, 0.22, 0.1], [0.3, 0.48, 0.08], [0, 0], DARK);
+  m.cyl(0.03, 0.2, [-0.3, 0.62, 0.1], "y", YELLOW, 10);
+  m.box([0.12, 0.08, 0.08], [0, 0.12, -0.08], [0, 0], STEEL);
+}
+
+function thumb(m) {
+  m.box([0.42, 0.16, 0.18], [0, 0.72, -0.12], [0, 0], ORANGE, true);
+  m.cyl(0.045, 0.48, [0, 0.72, -0.02], "x", DARK, 12);
+  arcBar(m, 0, 0.7, -0.02, 0.7, 0.2, 1.85, 12, [0.16, 0.08, 0.12], ORANGE, true);
+  for (const x of [-0.1, 0, 0.1]) arcBar(m, x, 0.55, 0.18, 0.55, 0.35, 1.6, 10, [0.045, 0.05, 0.08], DARK);
+  m.cyl(0.045, 0.48, [0.2, 0.78, -0.05], "z", YELLOW, 12);
+  m.cyl(0.028, 0.32, [0.2, 0.78, 0.22], "z", STEEL, 10);
+  m.box([0.1, 0.1, 0.12], [0.2, 0.78, -0.28], [0, 0], DARK);
+}
+
+function trenchBucket(m, width, teeth) {
+  shell(m, width, 16, 0.42, 0.035, STEEL, true);
+  shell(m, Math.max(0.12, width - 0.08), 14, 0.34, 0.02, DARK, false);
+  m.box([0.045, 0.38, 0.48], [-width / 2, 0.32, 0.08], [0.3, 0], DARK);
+  m.box([0.045, 0.38, 0.48], [width / 2, 0.32, 0.08], [0.3, 0], DARK);
+  m.box([0.03, 0.16, 0.08], [-width / 2, 0.08, 0.42], [0.4, 0], STEEL);
+  m.box([0.03, 0.16, 0.08], [width / 2, 0.08, 0.42], [0.4, 0], STEEL);
+  m.box([width * 0.7, 0.22, 0.05], [0, 0.55, -0.16], [0, 0], ORANGE, true);
+  m.cyl(0.035, width * 0.85, [0, 0.62, -0.12], "x", DARK, 12);
+  m.box([width, 0.035, 0.06], [0, 0.05, 0.5], [0.55, 0], STEEL);
   for (let i = 0; i < teeth; i++) {
-    const x = -width / 2 + ((i + 0.5) * width) / teeth;
-    m.box([0.05, 0.08, 0.1], [x, 0.05, 0.32], [0.55, 0], BLACK);
+    const x = teeth === 1 ? 0 : -width / 2 + 0.06 + (i * (width - 0.12)) / (teeth - 1);
+    tooth(m, x, 0.03, 0.5, 0.55);
+  }
+}
+
+function gradeBucket(m) {
+  const w = 0.91;
+  shell(m, w, 16, 0.4, 0.032, STEEL, true);
+  shell(m, w - 0.08, 14, 0.32, 0.018, DARK, false);
+  m.box([0.04, 0.34, 0.42], [-w / 2, 0.3, 0.06], [0.25, 0], DARK);
+  m.box([0.04, 0.34, 0.42], [w / 2, 0.3, 0.06], [0.25, 0], DARK);
+  m.box([w, 0.025, 0.1], [0, 0.045, 0.5], [0.35, 0], STEEL, true);
+  m.box([w, 0.02, 0.06], [0, 0.02, 0.56], [0.7, 0], YELLOW);
+  for (let i = 0; i < 6; i++) m.box([0.03, 0.07, 0.22], [-0.32 + i * 0.13, 0.18, 0.08], [0.35, 0], DARK);
+  m.box([w * 0.75, 0.18, 0.05], [0, 0.5, -0.14], [0, 0], ORANGE, true);
+  m.cyl(0.03, w * 0.8, [0, 0.56, -0.1], "x", DARK, 12);
+}
+
+function boltEdge(m) {
+  m.box([0.91, 0.012, 0.1], [0, 0.22, 0], [0, 0], STEEL, true);
+  m.box([0.91, 0.02, 0.045], [0, 0.2, 0.05], [0.55, 0], STEEL);
+  m.box([0.91, 0.012, 0.03], [0, 0.185, 0.08], [0.85, 0], STEEL);
+  for (let i = 0; i < 9; i++) {
+    const x = -0.38 + i * (0.76 / 8);
+    m.cyl(0.018, 0.018, [x, 0.236, -0.01], "y", BLACK, 12);
+    m.cyl(0.008, 0.028, [x, 0.214, -0.01], "y", DARK, 8);
+    m.cyl(0.015, 0.012, [x, 0.19, -0.01], "y", BLACK, 6);
   }
 }
 
@@ -248,68 +486,19 @@ function build(name, jpeg) {
   else if (name === "u35.glb") u35(m);
   else if (name === "fox-dump.glb") dump(m, { bed: 4.3, color: DARK, ramps: true, sides: 0.7 });
   else if (name === "bigtex.glb") dump(m, { bed: 4.27, color: BLACK, ramps: false, sides: 0.61 });
-  else if (name === "hd-bucket.glb") bucket(m, 1.88);
-  else if (name === "snowblower.glb") {
-    m.box([2.13, 0.75, 0.6], [0, 0.45, 0], [0, 0], ORANGE, true);
-    m.cyl(0.16, 1.9, [0, 0.42, 0.18], "x", STEEL, 16);
-    m.box([0.32, 1.05, 0.32], [0.55, 1.15, -0.05], [0, 0], BLACK, true);
-    m.box([0.24, 0.18, 0.4], [0.55, 1.7, 0.12], [0.7, 0], ORANGE, true);
-  } else if (name === "brush-cutter.glb") {
-    m.cyl(0.92, 0.18, [0, 0.28, 0], "y", ORANGE, 24);
-    m.box([0.08, 0.04, 1.35], [0, 0.16, 0], [0, 0.3], STEEL);
-    m.box([0.08, 0.04, 1.2], [0, 0.16, 0], [0, -0.5], STEEL);
-    m.box([0.4, 0.28, 0.4], [0, 0.5, -0.1], [0, 0], DARK, true);
-  } else if (name === "grapple.glb") {
-    m.box([1.55, 0.14, 0.4], [0, 0.85, 0], [0, 0], ORANGE, true);
-    m.box([0.1, 0.7, 0.12], [-0.5, 0.45, 0.18], [0.9, 0], DARK);
-    m.box([0.1, 0.7, 0.12], [0.5, 0.45, 0.18], [-0.9, 0], DARK);
-    m.box([0.1, 0.55, 0.1], [-0.28, 0.32, 0.32], [0.45, 0], STEEL);
-    m.box([0.1, 0.55, 0.1], [0.28, 0.32, 0.32], [-0.45, 0], STEEL);
-    m.cyl(0.07, 0.9, [0, 1.02, 0], "x", YELLOW, 12);
-  } else if (name === "grader.glb") {
-    m.box([2.13, 0.42, 0.08], [0, 0.38, 0.2], [0.35, 0], STEEL, true);
-    m.box([1.4, 0.1, 0.55], [0, 0.62, -0.1], [0, 0], ORANGE, true);
-    for (let i = -5; i <= 5; i++) m.box([0.04, 0.14, 0.04], [i * 0.16, 0.16, 0.28], [0, 0], BLACK);
-  } else if (name === "auger.glb") {
-    m.box([0.5, 0.42, 0.42], [0, 0.85, 0], [0, 0], ORANGE, true);
-    m.cyl(0.07, 1.05, [-0.2, 0.25, 0.05], "y", STEEL, 12);
-    m.cyl(0.1, 0.85, [0.22, 0.35, 0.05], "y", DARK, 12);
-    for (let i = 0; i < 8; i++) {
-      m.box([0.16, 0.05, 0.05], [-0.2, 0.15 + i * 0.1, 0.1], [0, i], STEEL);
-      m.box([0.22, 0.05, 0.05], [0.22, 0.2 + i * 0.08, 0.12], [0, i + 0.4], DARK);
-    }
-  } else if (name === "forks.glb") {
-    m.box([1.25, 0.42, 0.1], [0, 0.62, -0.2], [0, 0], ORANGE, true);
-    m.box([0.08, 0.08, 1.22], [-0.32, 0.28, 0.42], [0, 0], STEEL, true);
-    m.box([0.08, 0.08, 1.22], [0.32, 0.28, 0.42], [0, 0], STEEL, true);
-    m.box([0.08, 0.34, 0.08], [-0.32, 0.48, -0.16], [0, 0], STEEL);
-    m.box([0.08, 0.34, 0.08], [0.32, 0.48, -0.16], [0, 0], STEEL);
-  } else if (name === "coupler.glb") {
-    m.box([0.62, 0.32, 0.36], [0, 0.4, 0], [0, 0], ORANGE, true);
-    m.box([0.5, 0.08, 0.14], [0, 0.58, 0.16], [0.5, 0], STEEL);
-    m.cyl(0.045, 0.7, [0, 0.24, -0.12], "x", DARK, 12);
-    m.box([0.08, 0.2, 0.08], [-0.22, 0.55, 0.1], [0, 0], YELLOW);
-  } else if (name === "thumb.glb") {
-    for (let i = 0; i < 8; i++) {
-      const a = 0.4 + i * 0.16;
-      m.box([0.32, 0.1, 0.16], [0, 0.35 + Math.sin(a) * 0.15, i * 0.1], [a, 0], ORANGE, true);
-      m.box([0.08, 0.22, 0.08], [-0.1, 0.2 + Math.sin(a) * 0.1, 0.12 + i * 0.1], [a * 0.6, 0], DARK);
-      m.box([0.08, 0.22, 0.08], [0.1, 0.2 + Math.sin(a) * 0.1, 0.12 + i * 0.1], [a * 0.6, 0], DARK);
-    }
-    m.cyl(0.05, 0.55, [0.22, 0.7, 0.05], "z", YELLOW, 14);
-    m.box([0.12, 0.12, 0.2], [0, 0.55, -0.1], [0, 0], STEEL);
-  } else if (name === "bucket-12.glb") bucket(m, 0.3);
-  else if (name === "bucket-24.glb") bucket(m, 0.61);
-  else if (name === "grading-bucket.glb") {
-    m.box([0.91, 0.08, 0.55], [0, 0.18, 0], [0.4, 0], STEEL, true);
-    m.box([0.91, 0.36, 0.06], [0, 0.36, -0.24], [0.1, 0], STEEL, true);
-    m.box([0.04, 0.3, 0.45], [-0.45, 0.28, 0], [0.3, 0], STEEL);
-    m.box([0.04, 0.3, 0.45], [0.45, 0.28, 0], [0.3, 0], STEEL);
-    m.box([0.91, 0.05, 0.08], [0, 0.06, 0.26], [0.4, 0], YELLOW);
-  } else if (name === "cutting-edge.glb") {
-    m.box([0.91, 0.1, 0.12], [0, 0.2, 0], [0, 0], STEEL, true);
-    for (let i = -5; i <= 5; i++) m.cyl(0.018, 0.06, [i * 0.07, 0.2, 0], "y", BLACK, 8);
-  }
+  else if (name === "hd-bucket.glb") heavyBucket(m);
+  else if (name === "snowblower.glb") snowblower(m);
+  else if (name === "brush-cutter.glb") cutter(m);
+  else if (name === "grapple.glb") grapple(m);
+  else if (name === "grader.glb") grader(m);
+  else if (name === "auger.glb") augerDrive(m);
+  else if (name === "forks.glb") forks(m);
+  else if (name === "coupler.glb") coupler(m);
+  else if (name === "thumb.glb") thumb(m);
+  else if (name === "bucket-12.glb") trenchBucket(m, 0.3, 3);
+  else if (name === "bucket-24.glb") trenchBucket(m, 0.61, 5);
+  else if (name === "grading-bucket.glb") gradeBucket(m);
+  else if (name === "cutting-edge.glb") boltEdge(m);
   return m;
 }
 
@@ -443,7 +632,13 @@ for (const name of names) {
   const glb = toGlb(model);
   if (glb.toString("utf8", 0, 4) !== "glTF") throw new Error(`bad glb ${name}`);
   if (!glb.includes(Buffer.from([0xff, 0xd8]))) throw new Error(`no texture ${name}`);
-  writeFileSync(join(outDir, name), glb);
   const verts = model.tex.pos.length / 3 + [...model.solids.values()].reduce((n, g) => n + g.pos.length / 3, 0);
+  const keep = new Set(["svl75.glb", "u35.glb", "fox-dump.glb", "bigtex.glb"]);
+  if (!keep.has(name) && verts < 900) throw new Error(`${name} is still too simple (${verts} verts)`);
+  for (const solid of model.solids.values()) {
+    if (solid.pos.length / 3 > 65535 || solid.idx.length > 65535 * 3) throw new Error(`${name} index overflow`);
+  }
+  if (model.tex.pos.length / 3 > 65535) throw new Error(`${name} texture index overflow`);
+  writeFileSync(join(outDir, name), glb);
   console.log(`${name} verts=${verts} bytes=${glb.length}`);
 }
