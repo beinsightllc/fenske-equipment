@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Fenske Equipment">
+  <rect x="3" y="3" width="66" height="66" fill="none" stroke="currentColor" stroke-width="4"/>
+  <path d="M20 18 H46 M24 18 V54 M24 34 H42" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="square"/>
+  <path d="M46 18 L58 34" fill="none" stroke="#d6e04a" stroke-width="6" stroke-linecap="square"/>
+</svg>

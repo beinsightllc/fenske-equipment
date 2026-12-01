@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://beinsightllc.github.io/fenske-equipment/sitemap.xml
